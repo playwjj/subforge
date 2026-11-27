@@ -33,7 +33,22 @@ jobs:
             echo "✅ 已是最新，无需同步"
           else
             echo "🔁 检测到上游更新，开始同步..."
-            git merge upstream/main --no-edit
+            if ! git merge upstream/main --no-edit; then
+              # fork 有意删除了上游的 fork-sync.yml（它会覆盖本地定制），上游再改它时自动保持删除
+              git rm -qf --ignore-unmatch .github/workflows/fork-sync.yml tests/unit/fork-sync-workflow.test.js
+              if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+                echo "❌ 存在需要手动解决的冲突："
+                git diff --name-only --diff-filter=U
+                git merge --abort
+                exit 1
+              fi
+              git commit --no-edit
+            fi
+            # 上游若删除/改动了本同步工作流，保留 fork 自己的版本
+            if ! git diff --quiet "$LOCAL" -- .github/workflows/sync-upstream.yml; then
+              git checkout "$LOCAL" -- .github/workflows/sync-upstream.yml
+              git commit -m "chore: keep fork sync-upstream workflow"
+            fi
             git push origin main
             echo "✅ 已推送，Cloudflare Pages 将自动重新构建"
           fi
