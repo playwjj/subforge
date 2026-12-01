@@ -97,3 +97,67 @@ export function applyYamlOverride(config, overrideYamlText) {
     if (!isPlainObject(patch)) return config;
     return deepMergeOverride(config, patch);
 }
+
+/**
+ * X-MiSub-Mode values whose body is a full Clash YAML config.
+ * `builtin-clash` covers both the built-in generator and INI-template rendering;
+ * `local-clash-yaml-profile-template` is the locally rendered YAML profile template.
+ */
+export const CLASH_YAML_MODES = new Set(['builtin-clash', 'local-clash-yaml-profile-template']);
+
+const YAML_DUMP_OPTIONS = {
+    indent: 2,
+    lineWidth: -1,
+    noRefs: true,
+    quotingType: '"',
+    forceQuotes: false,
+};
+
+/**
+ * Apply the override to a rendered Clash YAML string.
+ * Leading comment lines (e.g. Stash's `#SUBSCRIBED <url>`) are preserved.
+ * Returns the original text untouched when the override is empty/invalid or
+ * the body does not parse to a mapping (fail open).
+ */
+export function applyYamlOverrideToText(yamlText, overrideYamlText) {
+    const raw = String(overrideYamlText || '').trim();
+    if (!raw || typeof yamlText !== 'string') return yamlText;
+
+    let patch;
+    try {
+        patch = yaml.load(raw);
+    } catch {
+        return yamlText;
+    }
+    if (!isPlainObject(patch)) return yamlText;
+
+    let config;
+    try {
+        config = yaml.load(yamlText);
+    } catch {
+        return yamlText;
+    }
+    if (!isPlainObject(config)) return yamlText;
+
+    const lines = yamlText.split('\n');
+    let headerEnd = 0;
+    while (headerEnd < lines.length && lines[headerEnd].startsWith('#')) headerEnd++;
+    const header = headerEnd ? lines.slice(0, headerEnd).join('\n') + '\n' : '';
+
+    deepMergeOverride(config, patch);
+    return header + yaml.dump(config, YAML_DUMP_OPTIONS);
+}
+
+/**
+ * Should this subscription response get the override?
+ * Only successful GET responses that carry a full Clash YAML body
+ * (list=true fragments are served as text/plain and are skipped).
+ */
+export function isClashYamlResponse(request, response) {
+    if (!response || response.status !== 200) return false;
+    if (request.method !== 'GET') return false;
+    const mode = response.headers.get('X-MiSub-Mode') || '';
+    if (!CLASH_YAML_MODES.has(mode)) return false;
+    const contentType = response.headers.get('Content-Type') || '';
+    return contentType.includes('yaml');
+}

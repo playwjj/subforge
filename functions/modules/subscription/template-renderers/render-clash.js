@@ -3,7 +3,6 @@ import { clashFix } from '../../../utils/format-utils.js';
 import { normalizeUnifiedTemplateModel } from '../template-model.js';
 import { DNS_PROXY_GROUP, resolveSafeDnsConfig } from '../safe-dns.js';
 import { applyMihomoChainProxy } from '../mihomo-chain-proxy.js';
-import { applyYamlOverride } from '../yaml-override.js'; // fork: ClashParty-style override
 import { GEOX_URLS, pinRemoteRuleUrl } from '../builtin-rules-provider.js';
 import { DEFAULT_SNIFFER_CONFIG } from '../sniffing-config.js';
 
@@ -284,12 +283,6 @@ export function renderClashFromTemplateModel(model, options = {}) {
             'subscription-url': normalizedModel.settings.managedConfigUrl || '',
         },
     };
-
-    // Fork addition: apply user YAML override (ClashParty-style deep merge).
-    // Unset/empty override = 100% upstream behavior. Only mentioned keys are touched.
-    if (normalizedModel.settings?.clashOverrideYaml?.trim()) {
-        applyYamlOverride(config, normalizedModel.settings.clashOverrideYaml);
-    }
 
     let yamlStr = yaml.dump(config, {
         indent: 2,

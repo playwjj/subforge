@@ -64,7 +64,8 @@ dns:
 
 ### 适用范围
 
-- ✅ Clash / Mihomo 输出（模板生成与内置生成两条路径均已接入）
+- ✅ Clash / Mihomo 输出：内置生成、INI 模板渲染、本地 YAML 配置模板三条路径都生效
+- ❌ 外部转换后端模式（302 跳转到第三方后端）无法覆写
 - ❌ Sing-Box（JSON）、Surge / Loon（INI）输出暂不应用覆写
 
 YAML 写错时**不会导致订阅失败**：解析失败会跳过覆写、原样输出 MiSub 的配置
@@ -73,13 +74,22 @@ YAML 写错时**不会导致订阅失败**：解析失败会跳过覆写、原�
 ### 实现
 
 - 核心：`functions/modules/subscription/yaml-override.js`（深度合并实现）
-- 接入点：Clash 输出的 `yaml.dump` 之前（render-clash.js / builtin-clash-generator.js）
+- 接入点：`functions/_middleware.js`（Cloudflare Pages 中间件，先于 `[[path]].js` 执行）。
+  等上游把订阅生成完毕后，若响应头 `X-MiSub-Mode` 为 `builtin-clash` /
+  `local-clash-yaml-profile-template` 且为 YAML，就读取设置里的 `clashOverrideYaml`
+  对结果打补丁，并加上响应头 `X-SubForge-Override: applied`
+- 前端：`src/components/settings/sections/ServiceSettings/YamlOverrideCard.vue`（文案内置在组件中）
 - 设置项：`clashOverrideYaml`
 
 ---
 
 ## 与上游同步
 
-本 fork 每天通过 GitHub Actions（`sync-upstream.yml`）以 **merge** 方式同步
-上游 `imzyb/MiSub` 的更新。fork 的改动集中在独立新文件 + 上游文件的最小钩子，
-合并冲突概率很低；本文件（README-FORK.md）为 fork 独有文件，上游同步永远不会动它。
+直接使用上游自带的 `.github/workflows/fork-sync.yml`（Fork Sync）：每天北京时间 06:00
+以 **merge** 方式同步 `imzyb/MiSub`，遇到冲突自动回滚并在运行摘要里列出冲突文件，
+不会强推、不会冲掉 fork 的改动。上游改动涉及 workflow 文件时，需要在仓库 secrets
+里配置 `SYNC_PAT`（带 workflow 权限的 PAT），否则那一次会跳过。
+
+为了让同步基本不冲突，fork 的改动原则是**不改上游文件，只加新文件**。
+目前唯一改动的上游文件是 `src/components/settings/sections/ServiceSettings.vue`
+（2 行：import 与挂载 `YamlOverrideCard`）。真冲突了也只需保留这两行。
