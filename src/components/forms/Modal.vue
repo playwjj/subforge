@@ -1,7 +1,8 @@
 <script setup>
-    import { ref, watch, nextTick, onUnmounted, computed } from 'vue';
+    import { ref, computed } from 'vue';
     import { useI18n } from '@/i18n/index.js';
     import { useBackdropDismiss } from '@/composables/useBackdropDismiss.js';
+    import { useModalFocus } from '@/composables/useModalFocus.js';
 
     const props = defineProps({
         show: Boolean,
@@ -53,80 +54,11 @@
     const modalPanelRef = ref(null);
     const titleId = `modal-title-${Math.random().toString(36).slice(2, 10)}`;
 
-    // 记录打开弹窗前的焦点元素，关闭时还原
-    let previouslyFocused = null;
-
-    const FOCUSABLE = [
-        'a[href]',
-        'button:not([disabled])',
-        'input:not([disabled])',
-        'select:not([disabled])',
-        'textarea:not([disabled])',
-        '[tabindex]:not([tabindex="-1"])',
-    ].join(', ');
-
-    function getFocusableElements() {
-        return modalPanelRef.value
-            ? Array.from(modalPanelRef.value.querySelectorAll(FOCUSABLE))
-            : [];
-    }
-
-    // Focus trap：Tab / Shift+Tab 循环限制在弹窗内，Escape 关闭
-    const handleKeydown = (e) => {
-        if (e.key === 'Escape') {
-            emit('update:show', false);
-            return;
-        }
-        if (e.key !== 'Tab') return;
-
-        const focusable = getFocusableElements();
-        if (!focusable.length) {
-            e.preventDefault();
-            return;
-        }
-
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-
-        if (e.shiftKey) {
-            if (document.activeElement === first) {
-                e.preventDefault();
-                last.focus();
-            }
-        } else {
-            if (document.activeElement === last) {
-                e.preventDefault();
-                first.focus();
-            }
-        }
-    };
-
-    watch(
-        () => props.show,
-        async (val) => {
-            if (val) {
-                previouslyFocused = document.activeElement;
-                window.addEventListener('keydown', handleKeydown);
-                await nextTick();
-                // 优先聚焦第一个可交互元素，否则聚焦弹窗面板本身
-                const focusable = getFocusableElements();
-                if (focusable.length) {
-                    focusable[0].focus();
-                } else {
-                    modalPanelRef.value?.focus();
-                }
-            } else {
-                window.removeEventListener('keydown', handleKeydown);
-                // 还原焦点到触发元素
-                if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
-                    previouslyFocused.focus();
-                    previouslyFocused = null;
-                }
-            }
-        }
-    );
-
-    onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
+    useModalFocus({
+        show: () => props.show,
+        getPanel: () => modalPanelRef.value,
+        onEscape: () => emit('update:show', false),
+    });
 
     const handleConfirm = async () => {
         await emit('confirm');
@@ -172,12 +104,39 @@
                         }"
                         @click.stop
                     >
-                        <div :id="titleId" class="shrink-0 px-4 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-4">
-                            <slot name="title">
-                                <h3 class="text-lg font-bold text-gray-900 dark:text-white">
-                                    {{ t('common.confirmAction') }}
-                                </h3>
-                            </slot>
+                        <div
+                            :id="titleId"
+                            class="flex shrink-0 items-start gap-3 px-4 pt-5 pb-3 sm:px-6 sm:pt-6 sm:pb-4"
+                        >
+                            <div class="min-w-0 grow">
+                                <slot name="title">
+                                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">
+                                        {{ t('common.confirmAction') }}
+                                    </h3>
+                                </slot>
+                            </div>
+                            <button
+                                type="button"
+                                data-modal-close
+                                class="touch-target shrink-0 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-gray-200"
+                                :aria-label="t('common.close')"
+                                @click="emit('update:show', false)"
+                            >
+                                <svg
+                                    class="h-5 w-5"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    aria-hidden="true"
+                                >
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M6 18L18 6M6 6l12 12"
+                                    />
+                                </svg>
+                            </button>
                         </div>
 
                         <div
@@ -191,7 +150,7 @@
                         </div>
 
                         <div
-                            class="flex shrink-0 justify-end gap-3 border-t border-gray-200 px-4 py-4 dark:border-gray-700 sm:px-6 sm:py-5"
+                            class="flex shrink-0 flex-col-reverse gap-2 border-t border-gray-200 px-4 py-4 dark:border-gray-700 sm:flex-row sm:justify-end sm:gap-3 sm:px-6 sm:py-5"
                         >
                             <slot name="footer">
                                 <button

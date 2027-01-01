@@ -368,16 +368,6 @@
                     class="flex flex-wrap items-center gap-2 sm:w-auto justify-end sm:justify-start"
                 >
                     <button
-                        v-if="subscriptions.length > 1"
-                        type="button"
-                        class="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-200"
-                        :title="t('subscriptions.assignAirportGroup')"
-                        @click.stop="openAirportIdentityEditor()"
-                    >
-                        {{ t('subscriptions.assignAirportGroup') }}
-                    </button>
-
-                    <button
                         @click="handleImport"
                         @pointerenter="preloadModule(loadBulkImportModal)"
                         @focus="preloadModule(loadBulkImportModal)"
@@ -387,17 +377,21 @@
                     </button>
                     <button
                         v-if="isGrouped && !isSorting"
-                        @click="collapseAllGroups"
-                        class="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200"
+                        @click="collapsedGroups.size ? expandAllGroups() : collapseAllGroups()"
+                        class="min-h-11 shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10"
                     >
-                        {{ t('subscriptions.collapseAll') }}
+                        {{
+                            collapsedGroups.size
+                                ? t('subscriptions.expandAll')
+                                : t('subscriptions.collapseAll')
+                        }}
                     </button>
                     <button
-                        v-if="isGrouped && !isSorting"
-                        @click="expandAllGroups"
-                        class="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-white/10 dark:bg-white/5 dark:text-gray-200 dark:hover:bg-white/10"
+                        v-if="isSorting"
+                        @click="handleToggleSort"
+                        class="min-h-11 rounded-lg border border-primary-500/30 px-3 py-2 text-sm font-medium text-primary-600 dark:text-primary-400"
                     >
-                        {{ t('subscriptions.expandAll') }}
+                        {{ t('actions.finishSort') }}
                     </button>
                     <button
                         @click="handleAdd"
@@ -407,6 +401,19 @@
                     </button>
                     <MoreActionsMenu menu-width-class="w-36">
                         <template #menu="{ close }">
+                            <button
+                                v-if="subscriptions.length > 1"
+                                type="button"
+                                class="min-h-11 w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+                                :title="t('subscriptions.assignAirportGroup')"
+                                @click.stop="
+                                    openAirportIdentityEditor();
+                                    close();
+                                "
+                            >
+                                {{ t('subscriptions.assignAirportGroup') }}
+                            </button>
+
                             <button
                                 @click="
                                     handleRefreshAll();
@@ -522,11 +529,14 @@
                     <div
                         class="rounded-xl border border-gray-100/80 bg-white/70 shadow-sm dark:border-white/10 dark:bg-gray-900/50"
                     >
-                        <div class="flex w-full items-center justify-between gap-3 px-4 py-3">
+                        <div
+                            data-testid="airport-group-header"
+                            class="flex w-full min-w-0 items-center gap-3 px-4 py-3"
+                        >
                             <button
                                 type="button"
                                 :aria-expanded="String(!isGroupCollapsed(group.key))"
-                                class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                class="flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 lg:w-auto"
                                 @click="toggleGroup(group.key)"
                             >
                                 <svg
@@ -543,7 +553,8 @@
                                     />
                                 </svg>
                                 <span
-                                    class="truncate font-semibold text-gray-800 dark:text-gray-100"
+                                    class="min-w-0 flex-1 truncate font-semibold text-gray-800 dark:text-gray-100"
+                                    :title="groupDisplayName(group)"
                                     >{{ groupDisplayName(group) }}</span
                                 >
                                 <span
@@ -551,55 +562,69 @@
                                     >{{ group.items.length }}</span
                                 >
                             </button>
-                            <div class="flex shrink-0 items-center gap-2">
-                                <button
-                                    v-if="groupDetectedName(group)"
-                                    type="button"
-                                    class="rounded-md border border-primary-500/30 px-2 py-1 text-[11px] font-medium text-primary-500 transition-colors hover:bg-primary-500/10 dark:text-primary-400"
-                                    :title="
-                                        t('subscriptions.renameGroupHint', {
-                                            name: groupDetectedName(group),
-                                        })
-                                    "
-                                    @click.stop="handleConfirmDetectedName(group)"
-                                >
-                                    {{ t('subscriptions.renameGroup') }}
-                                </button>
-                                <button
-                                    type="button"
-                                    class="rounded-md border border-gray-300/60 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
-                                    :title="t('subscriptions.assignAirportGroup')"
-                                    @click.stop="
-                                        openAirportIdentityEditor(
-                                            group.items.map((item) => item.id)
-                                        )
-                                    "
-                                >
-                                    {{ t('subscriptions.assignAirportGroup') }}
-                                </button>
-                                <button
-                                    v-if="group.items.length > 1"
-                                    type="button"
-                                    class="rounded-md border border-gray-300/60 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
-                                    :title="t('subscriptions.splitAirportGroup')"
-                                    @click.stop="handleSplitAirportGroup(group)"
-                                >
-                                    {{ t('subscriptions.splitAirportGroup') }}
-                                </button>
-                                <button
-                                    v-if="group.items.some((item) => item.airportIdentity?.groupId)"
-                                    type="button"
-                                    class="rounded-md border border-gray-300/60 px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-500/10 dark:border-white/15 dark:text-gray-300"
-                                    :title="t('subscriptions.automaticAirportIdentity')"
-                                    @click.stop="handleResetGroup(group)"
-                                >
-                                    {{ t('subscriptions.automaticAirportIdentity') }}
-                                </button>
-                                <span class="text-xs text-gray-500 dark:text-gray-400">{{
-                                    isGroupCollapsed(group.key)
-                                        ? t('subscriptions.expand')
-                                        : t('subscriptions.collapse')
-                                }}</span>
+                            <div data-testid="airport-group-actions" class="shrink-0">
+                                <MoreActionsMenu menu-width-class="w-56">
+                                    <template #menu="{ close }">
+                                        <button
+                                            v-if="groupDetectedName(group)"
+                                            type="button"
+                                            class="min-h-11 w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-200 dark:hover:bg-gray-700"
+                                            :title="
+                                                t('subscriptions.renameGroupHint', {
+                                                    name: groupDetectedName(group),
+                                                })
+                                            "
+                                            @click.stop="
+                                                handleConfirmDetectedName(group);
+                                                close();
+                                            "
+                                        >
+                                            {{ t('subscriptions.renameGroup') }}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="min-h-11 w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-200 dark:hover:bg-gray-700"
+                                            :title="t('subscriptions.assignAirportGroup')"
+                                            @click.stop="
+                                                openAirportIdentityEditor(
+                                                    group.items.map((item) => item.id)
+                                                );
+                                                close();
+                                            "
+                                        >
+                                            {{ t('subscriptions.assignAirportGroup') }}
+                                        </button>
+                                        <button
+                                            v-if="group.items.length > 1"
+                                            data-testid="split-airport-group"
+                                            type="button"
+                                            class="min-h-11 w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-200 dark:hover:bg-gray-700"
+                                            :title="t('subscriptions.splitAirportGroup')"
+                                            @click.stop="
+                                                handleSplitAirportGroup(group);
+                                                close();
+                                            "
+                                        >
+                                            {{ t('subscriptions.splitAirportGroup') }}
+                                        </button>
+                                        <button
+                                            v-if="
+                                                group.items.some(
+                                                    (item) => item.airportIdentity?.groupId
+                                                )
+                                            "
+                                            type="button"
+                                            class="min-h-11 w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-200 dark:hover:bg-gray-700"
+                                            :title="t('subscriptions.automaticAirportIdentity')"
+                                            @click.stop="
+                                                handleResetGroup(group);
+                                                close();
+                                            "
+                                        >
+                                            {{ t('subscriptions.automaticAirportIdentity') }}
+                                        </button>
+                                    </template>
+                                </MoreActionsMenu>
                             </div>
                         </div>
                         <div
